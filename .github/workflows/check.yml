@@ -1,0 +1,21 @@
+name: Check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show toolchain
+        run: xcodebuild -version
+      - name: Fetch checked llama.cpp binary
+        run: Scripts/bootstrap.sh
+      - name: Test core and run inference with a small public fixture
+        run: |
+          curl -fLsS --retry 3 https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories260K.gguf -o "$RUNNER_TEMP/stories.gguf"
+          echo "270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d  $RUNNER_TEMP/stories.gguf" | shasum -a 256 -c -
+          TEST_GGUF="$RUNNER_TEMP/stories.gguf" Scripts/test.sh
+      - name: Build unsigned ARM64 IPA
+        run: Scripts/ipa.sh
+
