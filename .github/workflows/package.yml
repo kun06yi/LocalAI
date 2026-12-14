@@ -1,0 +1,43 @@
+name: Package 0.2.12
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Assemble checked assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          mkdir -p kit/{Source,App} Models/Chat
+          git archive HEAD | tar xf - -C kit/Source
+          cp Distribution/* LICENSE kit/
+          cp -r Licenses kit/
+          gh release download v0.2.12 -p '*.ipa' -D kit/App
+          (cd kit && grep ' App/' SHA256SUMS.txt | sha256sum -c -)
+          curl -fLsS --retry 3 https://github.com/ggml-org/llama.cpp/releases/download/b10000/llama-b10000-xcframework.zip -o dep.zip
+          echo '325b862774bfbb19d3002449d895b174f6f4c9a681bbd689d2c74c0c0b73d0bb  dep.zip' | sha256sum -c -
+          unzip -q dep.zip -d kit/Source/Vendor/b10000
+          (cd kit && zip -qry -1 ../LocalAI-kit.zip .)
+          gh release upload v0.2.12 LocalAI-kit.zip
+          for item in darrellbest/Qwen3.5-2B-Heretic-GGUF/resolve/main/Qwen3.5-2B-Heretic-Q4_K_M.gguf Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf; do
+            f="Models/Chat/${item##*/}"
+            curl -fLsS --retry 3 "https://huggingface.co/$item" -o "$f"
+            grep -F "  $f" Distribution/SHA256SUMS.txt | sha256sum -c -
+            gh release upload v0.2.12 "$f"
+          done
+          for m in Realistic-Vision-5.1 Anything-V4; do
+            item=darkmaniac7/TokForge-RealisticVision-5.1-CoreML-6bit/resolve/main/RealisticVision-5.1_palettized_split_einsum_v2_compiled.zip
+            if [[ "$m" == Anything* ]]; then item=coreml-community/coreml-anything-v4.0/resolve/main/split_einsum/anything-v4_split-einsum.zip; fi
+            curl -fLsS --retry 3 "https://huggingface.co/$item" -o "$m.zip.tmp"
+            python3 Distribution/extract.py "$m"
+            grep -F "  Models/Image/$m/" Distribution/SHA256SUMS.txt | sha256sum -c -
+            zip -qr -1 "$m.zip" "Models/Image/$m" Licenses
+            gh release upload v0.2.12 "$m.zip"
+          done
